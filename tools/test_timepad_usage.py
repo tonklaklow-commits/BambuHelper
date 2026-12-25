@@ -7,7 +7,7 @@ class H(http.server.BaseHTTPRequestHandler):
         got.append((self.path, self.rfile.read(int(self.headers['Content-Length'])).decode()))
         self.send_response(200); self.end_headers(); self.wfile.write(b'ok')
     def log_message(self, *a): pass
-srv = http.server.HTTPServer(('127.0.0.1', 80), H)
+srv = http.server.HTTPServer(('127.0.0.1', 0), H)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 
 home = pathlib.Path(tempfile.mkdtemp()) / 'Some User'
@@ -25,6 +25,8 @@ for _ in range(2):                       # second run = re-install with same tar
 new = json.loads(cfg.read_bytes().decode('utf-8'))
 line = new.pop('statusLine')
 assert new == orig, new
+assert line['command'].endswith('-Ip 127.0.0.1')
+line['command'] += ':%d' % srv.server_port   # port 80 is reserved on CI runners
 print(line)
 
 def run(shell, payload):
