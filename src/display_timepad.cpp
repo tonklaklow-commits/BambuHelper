@@ -4,6 +4,7 @@
 #include <math.h>
 #include <time.h>
 #include <WiFi.h>
+#include <Preferences.h>
 #include "display_ui.h"
 #include "fonts.h"
 #include "settings.h"
@@ -81,11 +82,14 @@ static void drawRing(int16_t cx, int16_t cy, int16_t R, int16_t r, int step) {
   }
 }
 
+static void loadUsage();   // Claude page, below
+
 // ---- Boot -----------------------------------------------------------------
 static const int16_t BAR_W = 240;
 static int s_bootStep = -1;
 
 void timepadBootBegin() {
+  loadUsage();
   s_bootStep = -1;
   const int16_t cx = tft.width() / 2, h = tft.height();
   tft.fillScreen(C_BG);
@@ -419,12 +423,54 @@ static UsageWindow s_5h = { -1, 0 }, s_7d = { -1, 0 };
 static unsigned long s_usageMs = 0;
 static bool s_usageSeen = false, s_claudeOpen = false;
 
+// Last report, kept in flash so a restart does not empty the page.
+struct SavedUsage { uint32_t version; UsageWindow h5, d7; uint32_t at; };
+static SavedUsage s_saved = {};
+static bool s_restored = false;   // showing a saved report, none received since boot
+
+static uint32_t epochNow() {
+  const time_t now = time(nullptr);
+  return now > (time_t)NTP_SYNCED_EPOCH ? (uint32_t)now : 0;
+}
+
+static void loadUsage() {
+  Preferences prefs;
+  if (!prefs.begin("timepad", true)) return;   // nothing saved yet
+  SavedUsage u = {};
+  const bool ok = prefs.getBytesLength("usage") == sizeof(u) &&
+                  prefs.getBytes("usage", &u, sizeof(u)) == sizeof(u) && u.version == 1 &&
+                  u.h5.pct >= -1 && u.h5.pct <= 100 && u.d7.pct >= -1 && u.d7.pct <= 100;
+  prefs.end();
+  if (!ok) return;
+  s_saved = u;
+  s_5h = u.h5;
+  s_7d = u.d7;
+  s_usageSeen = s_restored = true;
+}
+
+// Writes only on a change, or every 10 min to keep the age right: flash wears.
+static void saveUsage() {
+  const uint32_t now = epochNow();
+  const bool same = s_saved.version == 1 &&
+                    s_saved.h5.pct == s_5h.pct && s_saved.h5.reset == s_5h.reset &&
+                    s_saved.d7.pct == s_7d.pct && s_saved.d7.reset == s_7d.reset;
+  if (same && (!now || (s_saved.at && now - s_saved.at < 600))) return;
+  SavedUsage u = {};
+  u.version = 1; u.h5 = s_5h; u.d7 = s_7d; u.at = now;
+  Preferences prefs;
+  if (!prefs.begin("timepad", false)) return;
+  if (prefs.putBytes("usage", &u, sizeof(u)) == sizeof(u)) s_saved = u;
+  prefs.end();
+}
+
 void timepadSetClaudeUsage(int p5, uint32_t r5, int p7, uint32_t r7) {
   if (p5 >= 0) s_5h = { (int16_t)(p5 > 100 ? 100 : p5), r5 };
   if (p7 >= 0) s_7d = { (int16_t)(p7 > 100 ? 100 : p7), r7 };
   if (p5 < 0 && p7 < 0) return;
   s_usageMs = millis();
   s_usageSeen = true;
+  s_restored = false;
+  saveUsage();
 }
 
 void timepadToggleClaude() { s_claudeOpen = !s_claudeOpen; }
@@ -499,10 +545,18 @@ void timepadDrawClaude(bool force) {
     tft.drawString(b, 160, 134);
     return;
   }
-  const unsigned long mins = (millis() - s_usageMs) / 60000UL;
-  if (mins < 1)       strlcpy(b, "just now", sizeof(b));
-  else if (mins < 60) snprintf(b, sizeof(b), "%lum ago", mins);
-  else                snprintf(b, sizeof(b), "%luh ago", mins / 60);
+  unsigned long mins = (millis() - s_usageMs) / 60000UL;
+  bool ageKnown = true;
+  if (s_restored) {   // age of a saved report needs the real clock
+    const uint32_t now = epochNow();
+    ageKnown = now && s_saved.at && now >= s_saved.at;
+    if (ageKnown) mins = (now - s_saved.at) / 60;
+  }
+  if (!ageKnown)        strlcpy(b, "saved", sizeof(b));
+  else if (mins < 1)    strlcpy(b, "just now", sizeof(b));
+  else if (mins < 60)   snprintf(b, sizeof(b), "%lum ago", mins);
+  else if (mins < 2880) snprintf(b, sizeof(b), "%luh ago", mins / 60);
+  else                  snprintf(b, sizeof(b), "%lud ago", mins / 1440);
   field(F_AGE, b, TP_BODY, 170, 4, 138, 21, 2, C_LABEL, force);
   drawUsageRow(s_5h, "5-hour limit", 48, F_5H, F_5H_RESET, s_bar[0], force);
   drawUsageRow(s_7d, "Weekly limit", 142, F_7D, F_7D_RESET, s_bar[1], force);
