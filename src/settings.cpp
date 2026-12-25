@@ -188,7 +188,11 @@ void defaultDisplaySettings(DisplaySettings& ds) {
   ds.smallLabels = false;
   ds.timeDisplayMode = 0;      // ETA (wall-clock finish time)
   ds.fanMatchPrinter = true;
+#if TIMEPAD_UI
+  ds.invertColors = true;      // the HW-458 CYD panel shows negatives without it
+#else
   ds.invertColors = false;
+#endif
   ds.cydPanelClassic = false;
   ds.cyd32eVariant = false;
   ds.backlightPin = 0;

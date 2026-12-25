@@ -27,8 +27,21 @@ jobs:
             --flash_mode dio --flash_freq 40m --flash_size 4MB \
             0x1000 $B/bootloader.bin 0x8000 $B/partitions.bin \
             0xe000 "$APP0" 0x10000 $B/firmware.bin
+          cp $B/firmware.bin TimePad-cyd-Update.bin
       - uses: actions/upload-artifact@v4
         with:
-          name: TimePad-cyd-Full
-          path: TimePad-cyd-Full.bin
+          name: TimePad-cyd
+          path: |
+            TimePad-cyd-Full.bin
+            TimePad-cyd-Update.bin
+            tools/timepad-usage.ps1
           if-no-files-found: error
+  usage-script:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python tools/test_timepad_usage.py

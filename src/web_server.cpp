@@ -13,6 +13,7 @@
 #include "wifi_manager.h"
 #include "display_ui.h"
 #include "display_card.h"
+#include "display_timepad.h"
 #include "display_edge_glow.h"
 #include "config.h"
 #include "button.h"
@@ -2864,6 +2865,20 @@ static void __attribute__((noinline)) onGU(const char* uri, HTTPMethod m, RouteF
   server.on(uri, m, [fn]() { if (portalAuthGuard()) fn(); }, [up]() { if (portalAuthOk()) up(); });
 }
 
+#if TIMEPAD_UI
+// Claude usage pushed by timepad-usage.ps1: h5/d7 = percent, h5r/d7r = reset epoch.
+static void handleClaudeUsage() {
+  const bool has5 = server.hasArg("h5"), has7 = server.hasArg("d7");
+  if (!has5 && !has7) { server.send(400, "text/plain", "missing h5 or d7"); return; }
+  timepadSetClaudeUsage(
+      has5 ? constrain((int)server.arg("h5").toInt(), 0, 100) : -1,
+      strtoul(server.arg("h5r").c_str(), nullptr, 10),
+      has7 ? constrain((int)server.arg("d7").toInt(), 0, 100) : -1,
+      strtoul(server.arg("d7r").c_str(), nullptr, 10));
+  server.send(200, "text/plain", "ok");
+}
+#endif
+
 void initWebServer() {
   portalAuthInit();
   portalAuthRegisterRoutes();
@@ -2897,6 +2912,9 @@ void initWebServer() {
   onG("/api/timezones", HTTP_GET, handleTimezones);
   onG("/reset", HTTP_GET, handleReset);
   onG("/reboot", HTTP_POST, handleReboot);
+#if TIMEPAD_UI
+  onG("/claude", HTTP_POST, handleClaudeUsage);
+#endif
   onG("/debug", HTTP_GET, handleDebug);
   onG("/card.bmp", HTTP_GET, handleCardBmp);
   onG("/screen.bmp", HTTP_GET, handleScreenBmp);

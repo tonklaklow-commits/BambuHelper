@@ -6369,7 +6369,7 @@ void updateDisplay() {
   if ((currentScreen == SCREEN_IDLE || currentScreen == SCREEN_DRY_PEEK) &&
       isPrinterConfigured(rotState.displayIndex)) {
     BambuState& sh = displayedPrinter().state;
-    if (sh.ams.anyDrying) {
+    if (sh.ams.anyDrying && !timepadClaudeOn(currentScreen)) {
       uint8_t dp = 0;
       AmsUnit* du = nullptr;
       for (uint8_t i = 0; i < sh.ams.unitCount; i++) {
@@ -6502,7 +6502,10 @@ void updateDisplay() {
 #if HAS_TOUCH_ZONES
   if (forceRedraw) touchZonesClear();     // renderers re-register on this pass
 #endif
-  switch (currentScreen) {
+  if (timepadClaudeOn(currentScreen)) {
+    timepadShown = true;   // keeps the stock shimmer off the page
+    timepadDrawClaude(forceRedraw);
+  } else switch (currentScreen) {
     case SCREEN_SPLASH:
       // Splash shown in initDisplay(), auto-advance handled by main.cpp
       break;

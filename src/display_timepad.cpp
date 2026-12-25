@@ -2,6 +2,8 @@
 
 #if TIMEPAD_UI
 #include <math.h>
+#include <time.h>
+#include <WiFi.h>
 #include "display_ui.h"
 #include "fonts.h"
 #include "settings.h"
@@ -15,7 +17,8 @@ static const uint16_t C_TRACK = 0x3901;  // #3A2208
 static bool landscape() { return tft.width() >= 320 && tft.height() >= 240; }
 
 // ---- Text fields: repaint only when the text changes ----------------------
-enum { F_NAME, F_STATE, F_PCT, F_LEFT, F_JOB, F_LAYER, F_FIL, F_NOZ, F_BED, F_FAN, F_COUNT };
+enum { F_NAME, F_STATE, F_PCT, F_LEFT, F_JOB, F_LAYER, F_FIL, F_NOZ, F_BED, F_FAN,
+       F_AGE, F_5H, F_5H_RESET, F_7D, F_7D_RESET, F_COUNT };
 static uint32_t s_field[F_COUNT];
 
 static uint32_t hashText(const char* t, uint16_t color) {
@@ -53,6 +56,12 @@ static void field(uint8_t id, const char* text, FontID font, int16_t x, int16_t 
   if (align == 0)      { tft.setTextDatum(ML_DATUM); tft.drawString(buf, x, cy); }
   else if (align == 1) { tft.setTextDatum(MC_DATUM); tft.drawString(buf, x + w / 2, cy); }
   else                 { tft.setTextDatum(MR_DATUM); tft.drawString(buf, x + w, cy); }
+}
+
+// Header rule doubles as the tab marker: left half = printer, right = Claude.
+static void drawTabRule(bool claude) {
+  tft.fillRect(10, 27, 300, 2, C_TRACK);
+  tft.fillRect(claude ? 160 : 10, 26, 150, 3, C_AMBER);
 }
 
 // ---- Boot -----------------------------------------------------------------
@@ -141,7 +150,7 @@ bool timepadDrawPrinting(PrinterSlot& p, bool force) {
 
   if (force) {
     tft.fillScreen(C_BG);
-    tft.fillRect(10, 27, 300, 2, C_AMBER);
+    drawTabRule(false);
     tft.fillRect(10, 208, 300, 1, C_TRACK);
   }
 
@@ -211,5 +220,100 @@ bool timepadDrawFinished(PrinterSlot& p, bool force) {
   tft.drawString(b, 160, 148);
   if (formatFinishClock(b, sizeof(b), p.state)) tft.drawString(b, 160, 174);
   return true;
+}
+
+// ---- Claude usage page ----------------------------------------------------
+struct UsageWindow { int16_t pct; uint32_t reset; };
+static UsageWindow s_5h = { -1, 0 }, s_7d = { -1, 0 };
+static unsigned long s_usageMs = 0;
+static bool s_usageSeen = false, s_claudeOpen = false;
+
+void timepadSetClaudeUsage(int p5, uint32_t r5, int p7, uint32_t r7) {
+  if (p5 >= 0) s_5h = { (int16_t)(p5 > 100 ? 100 : p5), r5 };
+  if (p7 >= 0) s_7d = { (int16_t)(p7 > 100 ? 100 : p7), r7 };
+  if (p5 < 0 && p7 < 0) return;
+  s_usageMs = millis();
+  s_usageSeen = true;
+}
+
+void timepadToggleClaude() { s_claudeOpen = !s_claudeOpen; }
+
+bool timepadClaudeOn(int screen) {
+  static int prev = -1;
+  // A print that finishes while the page is open must still show PRINT DONE.
+  if (screen == SCREEN_FINISHED && prev != SCREEN_FINISHED) s_claudeOpen = false;
+  prev = screen;
+  return s_claudeOpen && landscape() &&
+         (screen == SCREEN_PRINTING || screen == SCREEN_IDLE ||
+          screen == SCREEN_FINISHED || screen == SCREEN_CONNECTING_MQTT);
+}
+
+static void drawUsageRow(const UsageWindow& u, const char* label, int16_t y,
+                         uint8_t fPct, uint8_t fReset, int16_t& lastFill, bool force) {
+  const time_t now = time(nullptr);
+  const bool synced = now > (time_t)NTP_SYNCED_EPOCH;
+  int pct = u.pct;
+  if (pct >= 0 && synced && u.reset && (uint32_t)now >= u.reset) pct = 0;   // window rolled over
+  const uint16_t color = pct >= 90 ? CLR_RED : C_AMBER;
+  char b[40];
+  if (force) {
+    setFont(tft, FONT_BODY);
+    tft.setTextDatum(ML_DATUM);
+    tft.setTextColor(C_DIM, C_BG);
+    tft.drawString(label, 14, y + 13);
+    tft.drawRect(14, y + 30, 292, 18, C_AMBER);
+  }
+  if (pct < 0) strlcpy(b, "--", sizeof(b));
+  else         snprintf(b, sizeof(b), "%d%% used", pct);
+  field(fPct, b, FONT_LARGE, 150, y, 156, 26, 2, color, force);
+
+  const int16_t fill = pct < 0 ? 0 : 286 * pct / 100;
+  if (force || fill != lastFill) {
+    tft.fillRect(17, y + 33, 286, 12, C_BG);
+    if (fill > 0) tft.fillRect(17, y + 33, fill, 12, color);
+    lastFill = fill;
+  }
+
+  b[0] = '\0';
+  if (pct >= 0 && synced && u.reset > (uint32_t)now) {
+    const uint32_t m = (u.reset - (uint32_t)now + 59) / 60;
+    if (m >= 1440) snprintf(b, sizeof(b), "Resets in %ud %uh", (unsigned)(m / 1440), (unsigned)(m % 1440 / 60));
+    else           snprintf(b, sizeof(b), "Resets in %uh %02um", (unsigned)(m / 60), (unsigned)(m % 60));
+  }
+  field(fReset, b, FONT_BODY, 14, y + 53, 292, 20, 0, C_DIM, force);
+}
+
+void timepadDrawClaude(bool force) {
+  static bool lastSeen = false;
+  static int16_t fill5 = -1, fill7 = -1;
+  if (s_usageSeen != lastSeen) { lastSeen = s_usageSeen; force = true; }
+  if (force) {
+    tft.fillScreen(C_BG);
+    drawTabRule(true);
+    setFont(tft, FONT_BODY);
+    tft.setTextDatum(ML_DATUM);
+    tft.setTextColor(C_AMBER, C_BG);
+    tft.drawString("CLAUDE", 12, 14);
+  }
+  char b[40];
+  if (!s_usageSeen) {
+    if (!force) return;
+    tft.setTextDatum(MC_DATUM);
+    setFont(tft, FONT_LARGE);
+    tft.drawString("No usage data yet", 160, 96);
+    setFont(tft, FONT_BODY);
+    tft.setTextColor(C_DIM, C_BG);
+    tft.drawString("Use Claude Code on your PC", 160, 130);
+    snprintf(b, sizeof(b), "TimePad IP: %s", WiFi.localIP().toString().c_str());
+    tft.drawString(b, 160, 154);
+    return;
+  }
+  const unsigned long mins = (millis() - s_usageMs) / 60000UL;
+  if (mins < 1)       strlcpy(b, "just now", sizeof(b));
+  else if (mins < 60) snprintf(b, sizeof(b), "%lum ago", mins);
+  else                snprintf(b, sizeof(b), "%luh ago", mins / 60);
+  field(F_AGE, b, FONT_BODY, 170, 4, 138, 21, 2, C_DIM, force);
+  drawUsageRow(s_5h, "5-hour limit", 48, F_5H, F_5H_RESET, fill5, force);
+  drawUsageRow(s_7d, "Weekly limit", 142, F_7D, F_7D_RESET, fill7, force);
 }
 #endif // TIMEPAD_UI

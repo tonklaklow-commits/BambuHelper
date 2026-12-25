@@ -14,7 +14,18 @@ void timepadBootBegin();
 void timepadBootTick(unsigned long msLeft);
 bool timepadDrawPrinting(PrinterSlot& p, bool force);
 bool timepadDrawFinished(PrinterSlot& p, bool force);
+
+// Claude usage page. Values are pushed over Wi-Fi by timepad-usage.ps1.
+// pct -1 = not reported (keeps the last value); resetEpoch 0 = unknown.
+void timepadSetClaudeUsage(int fiveHourPct, uint32_t fiveHourReset,
+                           int weekPct, uint32_t weekReset);
+void timepadToggleClaude();
+// Page is open and `screen` (a ScreenState) is one it may cover.
+bool timepadClaudeOn(int screen);
+void timepadDrawClaude(bool force);
 #else
+inline bool timepadClaudeOn(int) { return false; }
+inline void timepadDrawClaude(bool) {}
 inline bool timepadDrawPrinting(PrinterSlot&, bool) { return false; }
 inline bool timepadDrawFinished(PrinterSlot&, bool) { return false; }
 #endif

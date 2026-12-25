@@ -706,6 +706,18 @@ static void runDoubleTap(uint8_t slot) {
 
 static void runSingleTap() {
   ScreenState cur = getScreenState();
+#if TIMEPAD_UI
+  // Tap = printer page <-> Claude page. Leaving the Claude page moves on to the
+  // next printer when more than one is connected.
+  if (!isNightBlackout() && (cur == SCREEN_PRINTING || cur == SCREEN_IDLE ||
+                             cur == SCREEN_FINISHED || cur == SCREEN_CONNECTING_MQTT)) {
+    const bool wasOpen = timepadClaudeOn(cur);
+    timepadToggleClaude();
+    triggerDisplayTransition();
+    if (wasOpen && getActiveConnCount() >= 2) cycleDisplayedPrinterFromButton();
+    return;
+  }
+#endif
   // Waking and closing an open overlay work the same whatever the mapping.
   bool passThrough = isNightBlackout() || isSleepStickyScreen(cur) ||
                      cur == SCREEN_HMS || cur == SCREEN_DRY_PEEK || cur == SCREEN_AMS_DETAIL;
