@@ -175,7 +175,11 @@ void sanitizeHostname(const char* in, char* out, size_t outSize) {
 //  Default display settings (matches original config.h colors)
 // ---------------------------------------------------------------------------
 void defaultDisplaySettings(DisplaySettings& ds) {
+#if TIMEPAD_UI
+  ds.rotation = 1;             // TimePad screens are landscape
+#else
   ds.rotation = 0;
+#endif
   ds.bgColor = CLR_BG;
   ds.trackColor = CLR_TRACK;
   ds.progressBarColor = CLR_GREEN;

@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "display_ui.h"
+#include "display_timepad.h"
 #include "thumb_fetch.h"
 #include "settings.h"
 #include "wifi_manager.h"
@@ -148,6 +149,10 @@ static bool handleSplashPhase() {
   }
 
   if (splashEnd > 0) {
+#if TIMEPAD_UI
+    const unsigned long now = millis();
+    timepadBootTick(splashEnd > now ? splashEnd - now : 0);
+#endif
     delay(10);
     return true;
   }
@@ -1932,7 +1937,11 @@ void setup() {
   recordBootSlotVersion();  // names this slot's fw for the OTA rollback UI
   initDisplay();
   Battery::begin();
+#if TIMEPAD_UI
+  splashEnd = millis() + TIMEPAD_BOOT_MS;
+#else
   splashEnd = millis() + 2000;
+#endif
   startWiFiDuringSplash();
   setBacklight(brightness);
 }

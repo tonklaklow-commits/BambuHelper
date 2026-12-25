@@ -3,6 +3,7 @@
 #include "display_gauges.h"
 #include "display_split.h"
 #include "display_card.h"
+#include "display_timepad.h"
 #include "display_anim.h"
 #include "display_edge_glow.h"
 #include "clock_mode.h"
@@ -628,6 +629,9 @@ void initDisplay() {
   resetBatteryRedrawCache();
 
   // Splash screen — center on actual canvas (rotation-aware for 240x320)
+#if TIMEPAD_UI
+  timepadBootBegin();
+#else
   {
     const int16_t sw = uiW();
     const int16_t sh = uiH();
@@ -641,6 +645,7 @@ void initDisplay() {
     setFont(tft, LY_F_SMALL);
     tft.drawString(FW_VERSION, sw / 2, sh / 2 + LY_SPLASH_VER_DY);
   }
+#endif
 }
 
 // Repaint helper: the clock and the pong screensaver each keep a private
@@ -709,6 +714,8 @@ void triggerDisplayTransition() {
 // coming back to its classic layout repaints from scratch.
 static bool cardShownLast = false;
 static bool cardShownNow  = false;
+// TimePad print screen is up: it has no top LED bar, so no shimmer either.
+static bool timepadShown = false;
 
 bool cardOnScreen() { return cardShownLast; }
 
@@ -4354,6 +4361,8 @@ static void drawPrinting() {
   }
 
   if (tryCard(drawCardPrinting, p)) return;
+  timepadShown = timepadDrawPrinting(p, forceRedraw);
+  if (timepadShown) { gaugesAnimating = false; return; }
 
   bool animating = tickGaugeSmooth(s, forceRedraw);
   gaugesAnimating = animating;
@@ -5214,6 +5223,7 @@ static void drawFinished() {
   static float prevFinKwh = -2.0f;
 
   if (tryCard(drawCardFinished, p)) return;
+  if (timepadDrawFinished(p, forceRedraw)) return;
 
   // Effective screen dimensions — finished uses full screen (no AMS sidebar)
 #if defined(LAYOUT_HAS_AMS_STRIP)
@@ -6349,7 +6359,7 @@ void updateDisplay() {
     if (cardShownLast) {
       if (tickCardShimmer()) markFrameDirty();
       if (tickCardMarquee()) markFrameDirty();
-    } else {
+    } else if (!timepadShown) {
       BambuState& sh = displayedPrinter().state;
       tickProgressShimmer(tft, 0, sh.progress, sh.printing);
       markFrameDirty();

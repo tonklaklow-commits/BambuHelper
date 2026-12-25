@@ -74,6 +74,37 @@
 #define CLR_GOLD         0xFEA0   // progress near done
 #define CLR_TRACK        0x18E3   // arc background track
 
+#if TIMEPAD_UI
+// TimePad skin: amber versions of the palette above. Red and yellow stay, so
+// errors and pauses still stand out.
+#undef CLR_BG
+#undef CLR_CARD
+#undef CLR_HEADER
+#undef CLR_TEXT_DEFAULT
+#undef CLR_TEXT_DIM_DEFAULT
+#undef CLR_TEXT_DARK
+#undef CLR_GREEN
+#undef CLR_GREEN_DARK
+#undef CLR_BLUE
+#undef CLR_ORANGE
+#undef CLR_CYAN
+#undef CLR_GOLD
+#undef CLR_TRACK
+#define CLR_BG               0x1860
+#define CLR_CARD             0x3901
+#define CLR_HEADER           0x3901
+#define CLR_TEXT_DEFAULT     0xFD26
+#define CLR_TEXT_DIM_DEFAULT 0xBBC4
+#define CLR_TEXT_DARK        0x8AC3
+#define CLR_GREEN            0xFD26
+#define CLR_GREEN_DARK       0x3901
+#define CLR_BLUE             0xFD26
+#define CLR_ORANGE           0xFD26
+#define CLR_CYAN             0xFD26
+#define CLR_GOLD             0xFD26
+#define CLR_TRACK            0x3901
+#endif
+
 // =============================================================================
 //  MQTT / Bambu
 // =============================================================================
