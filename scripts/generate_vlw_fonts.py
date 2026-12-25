@@ -42,6 +42,10 @@ CHARSET = (
 CARD_NUM_CHARSET = [ord(c) for c in " -.0123456789:"]
 CARD_LBL_CHARSET = list(range(0x20, 0x7F)) + [0xB0, 0xB7]   # ASCII + degree + middot
 
+# TimePad skin (TIMEPAD_UI): Courier Prime Bold, SIL OFL (fonts/CourierPrime-OFL.txt).
+TP_TEXT_CHARSET = list(range(0x20, 0x7F)) + [0xB0]
+TP_NUM_CHARSET = [ord(c) for c in " %-0123456789:"]
+
 # Font sizes to generate: (name, ttf_filename, pixel_size[, charset])
 # Mixed weights match TFT_eSPI bitmap fonts: Font 1/2 were medium, Font 4 was bold.
 FONTS = [
@@ -66,6 +70,10 @@ FONTS = [
     # Card skin at 1.5x (DISPLAY_320x480 boards).
     ("inter_card_num_l", "Inter-Bold.ttf", 72, CARD_NUM_CHARSET),
     ("inter_card_lbl_l", "Inter-Bold.ttf", 14, CARD_LBL_CHARSET),
+    # TimePad skin.
+    ("courier_body", "CourierPrime-Bold.ttf", 16, TP_TEXT_CHARSET),
+    ("courier_large", "CourierPrime-Bold.ttf", 22, TP_TEXT_CHARSET),
+    ("courier_num", "CourierPrime-Bold.ttf", 56, TP_NUM_CHARSET),
 ]
 
 FONTS_DIR = Path(__file__).parent.parent / "fonts"

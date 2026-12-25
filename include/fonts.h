@@ -30,6 +30,10 @@ enum FontID : uint8_t {
     // Card temperature grid, DISPLAY_240x320 boards with HAS_CARD_SKIN only.
     // Elsewhere it falls back to FONT_LARGE.
     FONT_CARD_MID = 15,  // Inter Bold 32 px, digits + " -.:"
+    // TimePad skin (TIMEPAD_UI builds only). Not available through cachedFont().
+    FONT_TP_BODY  = 16,  // Courier Prime Bold 16 px, ASCII + degree
+    FONT_TP_LARGE = 17,  // Courier Prime Bold 22 px, ASCII + degree
+    FONT_TP_NUM   = 18,  // Courier Prime Bold 56 px, digits + " %-:"
 };
 
 // Sets the active font. Caches the last selection - calling setFont() repeatedly

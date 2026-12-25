@@ -1942,6 +1942,7 @@ static void drawIdle() {
   }
 
   if (tryCard(drawCardIdle, p)) return;
+  if (timepadDrawIdle(p, forceRedraw)) return;
 
   // Effective screen dimensions. In landscape, always reserve the right
   // column for the AMS sidebar even when no AMS is present yet — otherwise
@@ -6350,6 +6351,9 @@ void updateDisplay() {
     if (blackout) return;
   }
 
+  // A pending full repaint means the panel no longer shows the last TimePad page.
+  if (!forceRedraw && !glowIsActive()) timepadTick();
+
 #if !DISPLAY_IS_ROUND
   // Shimmer runs at its own cadence (~40fps), independent of display refresh.
   // Round displays have no top LED bar (the rim ring replaces it), no shimmer.
@@ -6502,6 +6506,7 @@ void updateDisplay() {
 #if HAS_TOUCH_ZONES
   if (forceRedraw) touchZonesClear();     // renderers re-register on this pass
 #endif
+  timepadFrameBegin();
   if (timepadClaudeOn(currentScreen)) {
     timepadShown = true;   // keeps the stock shimmer off the page
     timepadDrawClaude(forceRedraw);

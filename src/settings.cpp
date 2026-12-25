@@ -687,6 +687,11 @@ void loadSettings() {
   dispSettings.printerNameColor = prefs.getUShort("dsp_pnc", def.printerNameColor);
   dispSettings.textColor        = prefs.getUShort("dsp_txtc", def.textColor);
   dispSettings.textDimColor     = prefs.getUShort("dsp_txtd", def.textDimColor);
+#if TIMEPAD_UI
+  // Earlier TimePad builds saved a brown that was too dark to read.
+  if (dispSettings.textDimColor == 0xBBC4 || dispSettings.textDimColor == 0x8AC3)
+    dispSettings.textDimColor = def.textDimColor;
+#endif
   // Closed door falls back to the Status OK accent, not to the plain default:
   // it followed that accent in the release before this pair existed, so an
   // upgrade must not snap a themed door back to green. Re-reads the accent from

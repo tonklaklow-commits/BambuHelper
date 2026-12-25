@@ -94,8 +94,8 @@
 #define CLR_CARD             0x3901
 #define CLR_HEADER           0x3901
 #define CLR_TEXT_DEFAULT     0xFD26
-#define CLR_TEXT_DIM_DEFAULT 0xBBC4
-#define CLR_TEXT_DARK        0x8AC3
+#define CLR_TEXT_DIM_DEFAULT 0xFC43
+#define CLR_TEXT_DARK        0x7A22
 #define CLR_GREEN            0xFD26
 #define CLR_GREEN_DARK       0x3901
 #define CLR_BLUE             0xFD26

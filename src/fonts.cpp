@@ -41,6 +41,12 @@
 #endif
 #endif
 
+#if TIMEPAD_UI
+#include "fonts/courier_body.h"
+#include "fonts/courier_large.h"
+#include "fonts/courier_num.h"
+#endif
+
 static FontID currentFont = FONT_NONE;
 
 static void applyBitmapFallback(lgfx::LovyanGFX& gfx, FontID id) {
@@ -120,6 +126,17 @@ void setFont(lgfx::LovyanGFX& gfx, FontID id) {
         case FONT_CARD_MID:
             if (!loadFontInto(gfx, id)) applyBitmapFallback(gfx, FONT_LARGE);
             break;
+#if TIMEPAD_UI
+        case FONT_TP_BODY:
+            if (!gfx.loadFont(courier_body)) applyBitmapFallback(gfx, FONT_BODY);
+            break;
+        case FONT_TP_LARGE:
+            if (!gfx.loadFont(courier_large)) applyBitmapFallback(gfx, FONT_LARGE);
+            break;
+        case FONT_TP_NUM:
+            if (!gfx.loadFont(courier_num)) applyBitmapFallback(gfx, FONT_LARGE);
+            break;
+#endif
         case FONT_7SEG:
             gfx.unloadFont();
             gfx.setTextFont(7);

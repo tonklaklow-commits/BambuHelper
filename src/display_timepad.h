@@ -14,6 +14,11 @@ void timepadBootBegin();
 void timepadBootTick(unsigned long msLeft);
 bool timepadDrawPrinting(PrinterSlot& p, bool force);
 bool timepadDrawFinished(PrinterSlot& p, bool force);
+bool timepadDrawIdle(PrinterSlot& p, bool force);
+// Animation. FrameBegin runs before each screen draw; the draws above re-arm
+// the page they paint. Tick runs every loop and paints only small moving parts.
+void timepadFrameBegin();
+void timepadTick();
 
 // Claude usage page. Values are pushed over Wi-Fi by timepad-usage.ps1.
 // pct -1 = not reported (keeps the last value); resetEpoch 0 = unknown.
@@ -24,6 +29,9 @@ void timepadToggleClaude();
 bool timepadClaudeOn(int screen);
 void timepadDrawClaude(bool force);
 #else
+inline bool timepadDrawIdle(PrinterSlot&, bool) { return false; }
+inline void timepadFrameBegin() {}
+inline void timepadTick() {}
 inline bool timepadClaudeOn(int) { return false; }
 inline void timepadDrawClaude(bool) {}
 inline bool timepadDrawPrinting(PrinterSlot&, bool) { return false; }
