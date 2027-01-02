@@ -1942,7 +1942,7 @@ static void drawIdle() {
   }
 
   if (tryCard(drawCardIdle, p)) return;
-  if (timepadDrawIdle(p, forceRedraw)) return;
+  if (timepadDrawIdle(forceRedraw)) return;
 
   // Effective screen dimensions. In landscape, always reserve the right
   // column for the AMS sidebar even when no AMS is present yet — otherwise
@@ -6597,7 +6597,7 @@ void updateDisplay() {
       // setting is simply ignored and the watch-face clock always draws.
       drawClock();
 #else
-      if (!dispSettings.pongClock) drawClock();
+      if (!dispSettings.pongClock && !timepadDrawIdle(forceRedraw)) drawClock();
       // Pong clock is ticked before the throttle (above)
 #endif
       break;

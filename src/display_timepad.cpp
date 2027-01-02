@@ -26,7 +26,7 @@ static bool landscape() { return tft.width() >= 320 && tft.height() >= 240; }
 
 // ---- Text fields: repaint only when the text changes ----------------------
 enum { F_NAME, F_STATE, F_PCT, F_LEFT, F_JOB, F_LAYER, F_FIL, F_NOZ, F_BED, F_FAN,
-       F_CLOCK, F_AGE, F_5H, F_5H_RESET, F_7D, F_7D_RESET, F_COUNT };
+       F_CLOCK, F_DAY, F_DATE, F_AGE, F_5H, F_5H_RESET, F_7D, F_7D_RESET, F_COUNT };
 static uint32_t s_field[F_COUNT];
 
 static uint32_t hashText(const char* t, uint16_t color) {
@@ -276,6 +276,58 @@ static void doorStep() {
   }
 }
 
+// Big face on the Ready page: Claude Code's character up close, two block eyes
+// that glance around and blink above the clock.
+static const int16_t FACE_H = 172, EYE_W = 40, EYE_H = 88, EYE_Y = 36;
+static const int16_t EYE_X[2] = {70, 210};
+
+struct Eyes { int16_t gx, y, h; };   // sideways gaze, top edge, height
+static Eyes s_eyes = {0, EYE_Y, EYE_H};
+static int16_t s_gazeY = 0;
+
+static void drawFace() {
+  tft.fillRect(0, 0, 320, FACE_H, C_LABEL);
+  for (int16_t x : EYE_X) tft.fillRect(x + s_eyes.gx, s_eyes.y, EYE_W, s_eyes.h, C_BG);
+}
+
+// Repaints the box around the old and new eye, each pixel once, so it never flickers.
+static void moveEyes(const Eyes& n) {
+  const Eyes o = s_eyes;
+  s_eyes = n;
+  const int16_t l = min(o.gx, n.gx), rEnd = max(o.gx, n.gx) + EYE_W;
+  const int16_t top = min(o.y, n.y), bottom = max(o.y + o.h, n.y + n.h);
+  tft.startWrite();
+  for (int16_t x : EYE_X) {
+    tft.fillRect(x + l, top, rEnd - l, n.y - top, C_LABEL);
+    tft.fillRect(x + l, n.y, n.gx - l, n.h, C_LABEL);
+    tft.fillRect(x + n.gx, n.y, EYE_W, n.h, C_BG);
+    tft.fillRect(x + n.gx + EYE_W, n.y, rEnd - n.gx - EYE_W, n.h, C_LABEL);
+    tft.fillRect(x + l, n.y + n.h, rEnd - l, bottom - n.y - n.h, C_LABEL);
+  }
+  tft.endWrite();
+}
+
+// Halfway to the target each step: a quick glance that settles softly.
+static int16_t glide(int16_t from, int16_t to) {
+  const int16_t d = to - from;
+  return from + (d > 0 ? (d + 1) / 2 : (d - 1) / 2);
+}
+
+static void faceStep() {
+  static const struct { uint16_t ms; int8_t gx, gy; } GAZE[] = {
+    {0, 0, 0}, {1400, -34, 0}, {2800, -34, -16}, {3800, 34, -10},
+    {5400, 34, 8}, {6600, 0, 18}, {8200, 0, 0}, {9600, -16, -14} };
+  static const uint16_t BLINKS[] = {800, 1350, 3750, 6500, 8000, 8350};
+  const uint16_t t = millis() % 11000;
+  size_t g = 0;
+  while (g + 1 < sizeof(GAZE) / sizeof(GAZE[0]) && t >= GAZE[g + 1].ms) g++;
+  s_gazeY = glide(s_gazeY, GAZE[g].gy);
+  Eyes n = { glide(s_eyes.gx, GAZE[g].gx), (int16_t)(EYE_Y + s_gazeY), EYE_H };
+  for (uint16_t b : BLINKS)
+    if (t >= b && t < b + 140) { n.y += 60; n.h = 8; break; }   // lids close low
+  if (n.gx != s_eyes.gx || n.y != s_eyes.y || n.h != s_eyes.h) moveEyes(n);
+}
+
 void timepadTick() {
   static unsigned long last = 0;
   if (s_page == PG_NONE || millis() - last < 40) return;
@@ -285,7 +337,7 @@ void timepadTick() {
     case PG_PRINT:  if (s_running) { timelineStep(); nozzleStep(); } break;
     case PG_CLAUDE: barStep(s_bar[0]); barStep(s_bar[1]); break;
     case PG_DONE:   doorStep(); break;
-    case PG_IDLE:   if (s_tick % 3 == 0) drawRing(48, 122, 28, 3, s_tick / 3); break;
+    case PG_IDLE:   faceStep(); break;
     case PG_WAIT:   if (s_tick % 2 == 0) drawRing(160, 196, 18, 2, s_tick / 2); break;
     default: break;
   }
@@ -352,36 +404,27 @@ bool timepadDrawPrinting(PrinterSlot& p, bool force) {
   return true;
 }
 
-// ---- Ready page -----------------------------------------------------------
-bool timepadDrawIdle(PrinterSlot& p, bool force) {
+// ---- Ready page, also the sleep clock: the face above the time -------------
+bool timepadDrawIdle(bool force) {
   if (!landscape()) return false;
-  const BambuState& s = p.state;
   if (force) {
-    tft.fillScreen(C_BG);
-    drawTabRule(false);
-    tft.fillRect(10, 208, 300, 1, C_TRACK);
+    tft.fillRect(0, FACE_H, 320, tft.height() - FACE_H, C_BG);
+    drawFace();
   }
-  char b[48];
-  field(F_NAME, p.config.name[0] ? p.config.name : "PRINTER", TP_BODY, 12, 4, 200, 21, 0, C_AMBER, force);
-  field(F_STATE, stateBadgeText(s), TP_BODY, 216, 4, 92, 21, 2, stateBadgeColor(s), force);
-
   const time_t now = time(nullptr);
-  strlcpy(b, "--:--", sizeof(b));
+  char b[16] = "--:--", day[8] = "", date[12] = "";
   if (now > (time_t)NTP_SYNCED_EPOCH) {
     struct tm t;
     localtime_r(&now, &t);
     int h = t.tm_hour;
     if (!netSettings.use24h) { h %= 12; if (h == 0) h = 12; }
     snprintf(b, sizeof(b), "%02d:%02d", h, t.tm_min);
+    strftime(day, sizeof(day), "%a", &t);
+    strftime(date, sizeof(date), "%e %b", &t);
   }
-  field(F_CLOCK, b, TP_NUM, 100, 74, 200, 56, 1, C_AMBER, force);
-  const bool ready = s.gcodeStateId == GCODE_IDLE || s.gcodeStateId == GCODE_FINISH;
-  field(F_JOB, ready ? "Ready to print" : "", TP_BODY, 100, 138, 200, 20, 1, C_LABEL, force);
-
-  snprintf(b, sizeof(b), "Nozzle %d\xC2\xB0", (int)lroundf(s.nozzleTemp));
-  field(F_NOZ, b, TP_BODY, 12, 214, 140, 20, 0, C_AMBER, force);
-  snprintf(b, sizeof(b), "Bed %d\xC2\xB0", (int)lroundf(s.bedTemp));
-  field(F_BED, b, TP_BODY, 168, 214, 140, 20, 2, C_AMBER, force);
+  field(F_CLOCK, b, TP_NUM, 14, 178, 184, 56, 0, C_AMBER, force);
+  field(F_DAY, day, TP_LARGE, 210, 183, 92, 24, 2, C_LABEL, force);
+  field(F_DATE, date, TP_LARGE, 210, 208, 92, 24, 2, C_LABEL, force);
   s_page = PG_IDLE;
   return true;
 }
